@@ -1,0 +1,29 @@
+{
+  "image": "dgcosenza/dosbox-staging",
+  "upstream_name": "dosbox-staging/dosbox-staging",
+  "upstream_license": "GPL-2.0-or-later",
+  "packaging_license": "MIT",
+  "upstream_version": "0.83.1",
+  "upstream_commit": "",
+  "changelog_version": "0.83.1",
+  "architectures": [
+    "linux/amd64",
+    "linux/arm64"
+  ],
+  "sizes_mb": {},
+  "signed": true,
+  "slsa_provenance": true,
+  "components": {
+    "DOSBox Staging": "0.83.1",
+    "Base OS": "Debian 13 (trixie-slim)"
+  },
+  "base_image": "debian:trixie-slim",
+  "base_digest": "",
+  "debian_version": "13",
+  "build_date": "2026-12-13",
+  "built_at_utc": "",
+  "image_digest": "",
+  "ghcr_digest": "",
+  "fixable_critical_high": 0,
+  "unfixed_cves": []
+}

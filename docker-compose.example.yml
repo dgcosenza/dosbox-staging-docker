@@ -1,0 +1,29 @@
+services:
+  dosbox-staging:
+    image: dgcosenza/dosbox-staging:latest
+    container_name: dosbox-staging
+    restart: unless-stopped
+    shm_size: "1gb"
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:3001:3001"
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: "Etc/UTC"
+      TITLE: "DOSBox Staging"
+      CUSTOM_USER: "admin"
+      PASSWORD_FILE: "/run/secrets/dosbox_staging_password"
+    secrets:
+      - dosbox_staging_password
+    volumes:
+      - dosbox_staging_config:/config
+      - dosbox_staging_dos:/dos
+secrets:
+  dosbox_staging_password:
+    file: ./secrets/dosbox_staging_password.txt
+volumes:
+  dosbox_staging_config:
+  dosbox_staging_dos:

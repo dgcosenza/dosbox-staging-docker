@@ -1,0 +1,63 @@
+name: Static Security
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shellcheck:
+    name: ShellCheck shell lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint tracked shell scripts (warning+)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t scripts < <(git ls-files '*.sh')
+          if [ "${#scripts[@]}" -eq 0 ]; then
+            echo "No shell scripts to lint."
+            exit 0
+          fi
+          shellcheck -S warning "${scripts[@]}"
+
+  zizmor:
+    name: Zizmor workflow security audit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install verified Zizmor
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="1.33.1"
+          SHA="3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43"
+          curl -fsSLo /tmp/zizmor.tar.gz "https://github.com/zizmorcore/zizmor/releases/download/v${VER}/zizmor-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${SHA}  /tmp/zizmor.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/zizmor.tar.gz -C /tmp zizmor
+          install -m 0755 /tmp/zizmor /usr/local/bin/zizmor
+          rm -f /tmp/zizmor /tmp/zizmor.tar.gz
+      - name: Audit GitHub Actions workflows
+        shell: bash
+        run: zizmor --offline --no-progress .github/workflows

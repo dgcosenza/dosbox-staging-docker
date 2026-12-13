@@ -1,0 +1,14 @@
+.git
+.github
+.gitignore
+.hadolint.yaml
+.dive-ci
+CHANGELOG.md
+CONTRIBUTING.md
+DOCKERHUB_SHORT_DESCRIPTION
+README.md
+SECURITY.md
+docker-compose.example.yml
+renovate.json
+tests
+versions.json
