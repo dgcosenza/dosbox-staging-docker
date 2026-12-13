@@ -33,6 +33,7 @@ RUN set -eux; \
     git config user.name "build"; \
     git add CMakeLists.txt; \
     git commit -q -m "release v${DOSBOX_STAGING_VERSION}"; \
+    if [ ! -d resources/shaders/misc ]; then sed -i "/'misc'/d" resources/shaders/meson.build; fi; \
     meson setup build \
       --buildtype=release \
       --prefix=/usr \
