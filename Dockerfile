@@ -7,6 +7,8 @@ ARG ZLIB_NG_VERSION=2.3.3
 ARG ZLIB_NG_SHA256=f9c65aa9c852eb8255b636fd9f07ce1c406f061ec19a2e7d508b318ca0c907d1
 ARG MUNT_TAG=munt_2_8_4
 ARG MUNT_SHA256=75f29ed4b56c830e71005ce2d3ffc0b6b19a89ca8e3119054fa0d315b8bcc384
+ARG IIR1_VERSION=1.11.1
+ARG IIR1_SHA256=ee3ffd1c8b7d406cd5610d537a9e033d93e00f5db208ea0341f0dbd0472e486a
 ARG NOVNC_VERSION=1.7.0
 ARG NOVNC_SHA256=b1003a11b6e6e8d8f7f5e5586daae7f8ca651d8aee0aa155ff9ac841c48f52c6
 
@@ -20,6 +22,8 @@ ARG ZLIB_NG_VERSION
 ARG ZLIB_NG_SHA256
 ARG MUNT_TAG
 ARG MUNT_SHA256
+ARG IIR1_VERSION
+ARG IIR1_SHA256
 ARG DEBIAN_FRONTEND=noninteractive
 
 WORKDIR /tmp/src
@@ -28,7 +32,7 @@ RUN set -eux; \
     apt-get -y upgrade; \
     apt-get install -y --no-install-recommends \
       ca-certificates cmake curl g++ gcc git libasio-dev libasound2-dev \
-      libfluidsynth-dev libgl-dev libiir-dev libopusfile-dev libpng-dev \
+      libfluidsynth-dev libgl-dev libopusfile-dev libpng-dev \
       libsdl2-dev libsdl2-image-dev libsdl2-net-dev libslirp-dev \
       libspeexdsp-dev libxi-dev ninja-build pkg-config zlib1g-dev; \
     # 1. Build static zlib-ng (SHA-256 verified)
@@ -58,7 +62,20 @@ RUN set -eux; \
       -Dlibmt32emu_BUILD_TESTING=OFF; \
     cmake --build /tmp/munt/build; \
     cmake --install /tmp/munt/build; \
-    # 3. Build official DOSBox Staging release (SHA-256 verified)
+    # 3. Build static iir1 (SHA-256 verified; avoids Debian libiir-dev missing static target)
+    curl -fsSLo /tmp/iir1.tar.gz \
+      "https://github.com/berndporr/iir1/archive/refs/tags/${IIR1_VERSION}.tar.gz"; \
+    echo "${IIR1_SHA256}  /tmp/iir1.tar.gz" | sha256sum -c -; \
+    mkdir -p /tmp/iir1; \
+    tar -xzf /tmp/iir1.tar.gz --strip-components=1 -C /tmp/iir1; \
+    cmake -S /tmp/iir1 -B /tmp/iir1/build -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX=/usr/local \
+      -DIIR1_BUILD_TESTING=OFF \
+      -DIIR1_BUILD_DEMO=OFF; \
+    cmake --build /tmp/iir1/build; \
+    cmake --install /tmp/iir1/build; \
+    # 4. Build official DOSBox Staging release (SHA-256 verified)
     curl -fsSLo /tmp/dosbox-staging.tar.gz \
       "https://github.com/dosbox-staging/dosbox-staging/archive/refs/tags/v${DOSBOX_STAGING_VERSION}.tar.gz"; \
     echo "${DOSBOX_STAGING_SHA256}  /tmp/dosbox-staging.tar.gz" | sha256sum -c -; \
@@ -81,7 +98,7 @@ RUN set -eux; \
     cmake --build /tmp/src/build; \
     DESTDIR=/staging cmake --install /tmp/src/build; \
     strip /staging/usr/bin/dosbox; \
-    rm -rf /tmp/src /tmp/zlib-ng /tmp/munt /tmp/*.tar.gz
+    rm -rf /tmp/src /tmp/zlib-ng /tmp/munt /tmp/iir1 /tmp/*.tar.gz
 
 # ---- Runtime rootfs stage ----
 FROM ${DEBIAN_BASE} AS runtime-root
@@ -97,7 +114,7 @@ RUN set -eux; \
     apt-get install -y --no-install-recommends \
       apache2-utils ca-certificates curl dbus-x11 fonts-noto-color-emoji \
       fonts-noto-core libasound2t64 libatomic1 libegl1 libfluidsynth3 libgl1 \
-      libgl1-mesa-dri libiir1 libopusfile0 libpng16-16t64 libsdl2-2.0-0 \
+      libgl1-mesa-dri libopusfile0 libpng16-16t64 libsdl2-2.0-0 \
       libsdl2-image-2.0-0 libsdl2-net-2.0-0 libslirp0 libspeexdsp1 libxi6 \
       mesa-va-drivers nginx-light openbox openssl passwd procps \
       tigervnc-standalone-server tini tzdata util-linux websockify xclip \
