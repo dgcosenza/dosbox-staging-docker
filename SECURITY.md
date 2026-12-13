@@ -16,5 +16,5 @@ Every build in GitHub Actions is scanned with **Trivy**, **Grype** (against the 
 
 ## Reporting a Vulnerability
 
-- **Container packaging, scripts, or CI issues:** Open a private security advisory via GitHub Security Advisories at [`dgcosenza/dosbox-staging-staging-docker`](https://github.com/dgcosenza/dosbox-staging-staging-docker/security/advisories/new).
+- **Container packaging, scripts, or CI issues:** Open a private security advisory via GitHub Security Advisories at [`dgcosenza/dosbox-staging-docker`](https://github.com/dgcosenza/dosbox-staging-docker/security/advisories/new).
 - **Upstream `DOSBox Staging` issues:** Report directly to upstream at [dosbox-staging/dosbox-staging](https://www.dosbox.com/).
