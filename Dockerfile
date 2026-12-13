@@ -99,6 +99,8 @@ RUN set -eux; \
       -DOPT_MT32EMU=ON; \
     cmake --build /tmp/src/build; \
     DESTDIR=/staging cmake --install /tmp/src/build; \
+    mkdir -p /staging/usr/local/lib; \
+    find /usr/local/lib -name 'libiir.so*' -exec cp -a {} /staging/usr/local/lib/ +; \
     strip /staging/usr/bin/dosbox; \
     rm -rf /tmp/src /tmp/zlib-ng /tmp/munt /tmp/iir1 /tmp/*.tar.gz
 
@@ -144,6 +146,7 @@ COPY --chmod=0755 scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.
 COPY --chmod=0755 scripts/healthcheck.sh /usr/local/bin/healthcheck.sh
 
 RUN set -eux; \
+    ldconfig; \
     if ldd /usr/bin/dosbox | grep 'not found'; then exit 1; fi; \
     /usr/bin/dosbox --version
 
