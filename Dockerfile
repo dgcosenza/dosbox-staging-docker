@@ -100,7 +100,7 @@ RUN set -eux; \
     cmake --build /tmp/src/build; \
     DESTDIR=/staging cmake --install /tmp/src/build; \
     mkdir -p /staging/usr/local/lib; \
-    find /usr/local/lib -name 'libiir.so*' -exec cp -a {} /staging/usr/local/lib/ +; \
+    find /usr/local/lib -name 'libiir.so*' -exec cp -a -t /staging/usr/local/lib {} +; \
     strip /staging/usr/bin/dosbox; \
     rm -rf /tmp/src /tmp/zlib-ng /tmp/munt /tmp/iir1 /tmp/*.tar.gz
 
