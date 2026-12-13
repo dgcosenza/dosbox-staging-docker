@@ -86,6 +86,7 @@ RUN set -eux; \
     git config user.name "build"; \
     git add CMakeLists.txt; \
     git commit -q -m "release v${DOSBOX_STAGING_VERSION}"; \
+    awk '/fluid_synth_set_portamento_time_mode/{print "#if (FLUIDSYNTH_VERSION_MAJOR > 2 || (FLUIDSYNTH_VERSION_MAJOR == 2 && (FLUIDSYNTH_VERSION_MINOR > 4 || (FLUIDSYNTH_VERSION_MINOR == 4 && FLUIDSYNTH_VERSION_MICRO >= 6))))"} {print} /FLUID_PORTAMENTO_TIME_MODE_XG_GS/{print "#endif"}' src/midi/fluidsynth.cpp > src/midi/fluidsynth.cpp.tmp && mv src/midi/fluidsynth.cpp.tmp src/midi/fluidsynth.cpp; \
     PKG_CONFIG_PATH=/usr/local/lib/pkgconfig \
     cmake -S /tmp/src -B /tmp/src/build -G Ninja \
       -DCMAKE_BUILD_TYPE=Release \
