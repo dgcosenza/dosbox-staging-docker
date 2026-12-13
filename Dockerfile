@@ -91,6 +91,7 @@ RUN set -eux; \
       -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_INSTALL_PREFIX=/usr \
       -DCMAKE_PREFIX_PATH=/usr/local \
+      -DUSE_SYSTEM_LIBS=ON \
       -DOPT_TESTS=OFF \
       -DOPT_DOCUMENTATION=OFF \
       -DOPT_OPENGL=ON \
