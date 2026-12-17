@@ -10,6 +10,7 @@
 
 [![Trivy + Grype CVEs](https://img.shields.io/endpoint?url=https%3A%2F%2Fdgcosenza.github.io%2Fbadges%2Fdosbox-staging%2Fcves.json&logo=trivy&logoColor=white)](https://github.com/dgcosenza/dosbox-staging-docker/security/code-scanning)
 [![Supply Chain: Cosign + SLSA L3 + SBOM](https://img.shields.io/endpoint?url=https%3A%2F%2Fdgcosenza.github.io%2Fbadges%2Fdosbox-staging%2Fsupply-chain.json)](https://github.com/dgcosenza/dosbox-staging-docker/attestations)
+[![Rootless Runtime](https://img.shields.io/endpoint?url=https%3A%2F%2Fdgcosenza.github.io%2Fbadges%2Fdosbox-staging%2Frootless.json&logo=linux&logoColor=white)](https://github.com/dgcosenza/dosbox-staging-docker/blob/main/Dockerfile)
 [![SBOM: SPDX + CycloneDX](https://img.shields.io/badge/SBOM-SPDX%20%2B%20CycloneDX-0A7BBB?logo=spdx&logoColor=white)](https://github.com/dgcosenza/dosbox-staging-docker/releases/latest)
 [![Base OS](https://img.shields.io/badge/base-Debian%2013%20(trixie--slim)-A81D33?logo=debian&logoColor=white)](https://github.com/dgcosenza/dosbox-staging-docker/blob/main/Dockerfile)
 [![Architectures](https://img.shields.io/badge/arch-amd64%20%7C%20arm64-007ec6?logo=linux&logoColor=white)](https://github.com/dgcosenza/dosbox-staging-docker#supported-architectures)
