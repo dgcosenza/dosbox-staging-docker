@@ -6,6 +6,18 @@ Maintained by **Daniel G. Cosenza from FNX Labs**.
 
 <!-- changelog:auto -->
 
+## [0.83.1] — 2026-12-19
+
+### Automated Daily Build
+- Verified components: DOSBox Staging `0.83.1`, Base OS `Debian 13.8 (trixie-slim)`.
+- Architectures verified: `linux/amd64, linux/arm64` (native smoke tests + Dive efficiency gate).
+- Upstream changes:
+  - Refreshed debian:trixie-slim base image digest.
+- Vulnerability gate: **0 fixable findings of any severity** in Trivy and Grype (SBOM scan) (52 upstream-unfixed).
+- Published multi-arch digest (Docker Hub + GHCR + GitLab): `dgcosenza/dosbox-staging@sha256:a972a064f7d138e6a6a67910f90c4c21c2df84162901439a587145b4cb5b5d4c` (Cosign OIDC signed + SPDX/CycloneDX SBOM + SLSA L3 provenance).
+
+---
+
 ## [0.83.1] — 2026-12-18
 
 ### Automated Daily Build
