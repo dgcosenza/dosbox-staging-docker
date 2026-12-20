@@ -29,6 +29,7 @@
 [![Upstream License](https://img.shields.io/badge/upstream-GPL--2.0--or--later-green?logo=opensourceinitiative&logoColor=white)](https://www.dosbox-staging.org/)
 [![GitHub Issues](https://img.shields.io/github/issues/dgcosenza/dosbox-staging-docker?logo=github)](https://github.com/dgcosenza/dosbox-staging-docker/issues)
 [![FNX Labs Catalog](https://img.shields.io/badge/catalog-FNX%20Labs-0b1020?logo=githubpages&logoColor=white)](https://dgcosenza.github.io/)
+[![Retention Policy](https://img.shields.io/endpoint?url=https%3A%2F%2Fdgcosenza.github.io%2Fbadges%2Fcatalog%2Fretention.json)](https://dgcosenza.github.io/#retention-policy)
 
 A hardened multi-arch **DOSBox Staging** browser-accessible Web Desktop container built on **Debian 13 (`trixie-slim`)** with TigerVNC, Openbox, SHA-256-verified static noVNC `1.7.0`, and NGINX HTTP/HTTPS reverse proxy. Maintained by **Daniel G. Cosenza from FNX Labs**.
 
@@ -74,6 +75,8 @@ Identical signed multi-arch digests are published to **Docker Hub** (`dgcosenza/
 
 Pin production deployments by immutable digest: `dgcosenza/dosbox-staging@sha256:<digest>` or `ghcr.io/dgcosenza/dosbox-staging@sha256:<digest>`.
 
+
+**Retention policy:** Floating/series tags (`latest`, version series) and GitHub Releases are kept indefinitely; current + 2 prior upstream versions are protected; daily `*-YYYYMMDD` snapshots are retained for **30 days** (min 14) and `sha-*` tags for **14 days** (min 7), pruned weekly on Sundays — see the [FNX Labs Retention & Cleanup Policy](https://dgcosenza.github.io/#retention-policy).
 ## Supported Architectures
 
 | Architecture | Status | Verification |
