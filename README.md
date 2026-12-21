@@ -52,14 +52,11 @@ A hardened multi-arch **DOSBox Staging** browser-accessible Web Desktop containe
 | Architectures | `linux/amd64, linux/arm64` |
 | Uncompressed size (per arch) | `amd64: 254.4 MB, arm64: 698.2 MB` |
 | Last verified build (UTC) | `2026-12-21` |
-| Published multi-arch digest | `dgcosenza/dosbox-staging@sha256:8dd326847a33e150fb6a8bde7ec95bc88218d07f3a789547c864de660e4d868e` |
-| GHCR mirror | `ghcr.io/dgcosenza/dosbox-staging@sha256:8dd326847a33e150fb6a8bde7ec95bc88218d07f3a789547c864de660e4d868e` |
-| GitLab mirror | `registry.gitlab.com/dgcosenza/containers/dosbox-staging@sha256:8dd326847a33e150fb6a8bde7ec95bc88218d07f3a789547c864de660e4d868e` |
+| Published multi-arch digest | `dgcosenza/dosbox-staging@sha256:d1bb0b945f6fad2c68f34b21636d4e1b79b74672cea94296b55a7bd9c01ffb6b` |
+| GHCR mirror | `ghcr.io/dgcosenza/dosbox-staging@sha256:d1bb0b945f6fad2c68f34b21636d4e1b79b74672cea94296b55a7bd9c01ffb6b` |
+| GitLab mirror | `registry.gitlab.com/dgcosenza/containers/dosbox-staging@sha256:d1bb0b945f6fad2c68f34b21636d4e1b79b74672cea94296b55a7bd9c01ffb6b` |
 | Supply chain | Cosign OIDC signed + SPDX & CycloneDX SBOM attestations + SLSA Build L3 provenance |
 | Security gate (Trivy + Grype on SBOM) | **0 fixable findings of any severity** (52 upstream-unfixed) |
-
-**Recent upstream changes:**
-- Refreshed debian:trixie-slim base image digest.
 <!-- versions:end -->
 
 ## Supported Tags
