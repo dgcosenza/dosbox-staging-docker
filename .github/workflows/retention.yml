@@ -7,10 +7,20 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Preview pruning candidates without deleting tags or versions'
+        description: 'Preview pruning/restore candidates without modifying tags or versions'
         required: false
         type: boolean
         default: true
+      restore_missing_attachments:
+        description: 'Audit active GHCR referrer/fallback tags and restore missing deleted OCI bundles'
+        required: false
+        type: boolean
+        default: false
+      restore_only:
+        description: 'Only audit/restore missing GHCR OCI attachments without pruning'
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -24,10 +34,12 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: dgcosenza/dgcosenza.github.io/.github/workflows/reusable-retention.yml@9285327ab02db2ea00f226fb4786d48ab112f5ca
+    uses: dgcosenza/dgcosenza.github.io/.github/workflows/reusable-retention.yml@e8b50624526b6e2b28661085c07739b530c761fe
     with:
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true }}
-      policy_ref: 9285327ab02db2ea00f226fb4786d48ab112f5ca
+      policy_ref: e8b50624526b6e2b28661085c07739b530c761fe
+      restore_missing_attachments: ${{ github.event_name == 'workflow_dispatch' && inputs.restore_missing_attachments == true }}
+      restore_only: ${{ github.event_name == 'workflow_dispatch' && inputs.restore_only == true }}
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
