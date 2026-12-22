@@ -12,15 +12,6 @@ permissions: {}
 jobs:
   public-check:
     name: Public content check
-    runs-on: ubuntu-latest
     permissions:
       contents: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Check tracked files, attribution, license badges, and pull request text
-        env:
-          PR_TEXT: ${{ github.event.pull_request.title }} ${{ github.event.pull_request.body }}
-        run: .github/scripts/public-check.sh
+    uses: dgcosenza/dgcosenza.github.io/.github/workflows/reusable-public-check.yml@d668e429980a99489de47b3caf2a7e79217e6d92 # v1.0.0
