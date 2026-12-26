@@ -64,7 +64,7 @@ cat > /run/firefox-web/www/index.html <<HTML
   <meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=true&amp;resize=remote&amp;path=websockify">
 </head>
 <body>
-  <p>Connecting to ${SAFE_TITLE}...</p>
+  <p>Connecting to ${SAFE_TITLE}</p>
 </body>
 </html>
 HTML
@@ -151,9 +151,9 @@ shutdown_all() {
   kill -TERM "$APP_LOOP_PID" "$NGINX_PID" "$WS_PID" "$WM_PID" "$VNC_PID" 2>/dev/null || true
   wait "$NGINX_PID" "$WS_PID" "$VNC_PID" 2>/dev/null || true
 }
-trap shutdown_all TERM INT
+trap 'shutdown_all; exit 0' TERM INT
 
-wait -n "$VNC_PID" "$WS_PID" "$NGINX_PID"
-STATUS=$?
+STATUS=0
+wait -n "$VNC_PID" "$WS_PID" "$NGINX_PID" || STATUS=$?
 shutdown_all
 exit "$STATUS"
