@@ -1,0 +1,37 @@
+name: Self-Healing CI Monitor
+
+on:
+  schedule:
+    # Twice daily (2h and 10h after this repository's daily build window).
+    - cron: '27 1,17 * * *'
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Optional workflow run ID of daily.yml to inspect (empty for latest completed)'
+        required: false
+        type: string
+        default: ''
+      dry_run:
+        description: 'Classify only without rerunning jobs or modifying issues'
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  self-heal:
+    name: Self-heal transient daily CI failure
+    permissions:
+      contents: read
+      actions: write
+      issues: write
+    uses: dgcosenza/dgcosenza.github.io/.github/workflows/reusable-self-heal.yml@425065a8e5033c8fafadbfed504e446c870172e1
+    with:
+      run_id: ${{ github.event_name == 'workflow_dispatch' && inputs.run_id || '' }}
+      policy_ref: 425065a8e5033c8fafadbfed504e446c870172e1
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true }}

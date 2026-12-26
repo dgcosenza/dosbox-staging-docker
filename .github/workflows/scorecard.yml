@@ -18,4 +18,4 @@ jobs:
       id-token: write
       contents: read
       actions: read
-    uses: dgcosenza/dgcosenza.github.io/.github/workflows/reusable-scorecard.yml@d668e429980a99489de47b3caf2a7e79217e6d92 # v1.0.0
+    uses: dgcosenza/dgcosenza.github.io/.github/workflows/reusable-scorecard.yml@425065a8e5033c8fafadbfed504e446c870172e1

@@ -9,7 +9,7 @@
 # Maintainer: Daniel G. Cosenza from FNX Labs
 #
 # Usage:
-#   mirror-registries.sh --spec "<slug>|<digest>|<tag1,tag2,...>" [--spec ...]
+#   mirror-registries.sh --spec "<slug>|<digest>|<tag1,tag2>" [--spec '<next>']
 #
 # Optional environment variables (skip registry cleanly when unset):
 #   GITLAB_USERNAME, GITLAB_TOKEN, GITLAB_NAMESPACE (default: dgcosenza/containers)
@@ -36,12 +36,48 @@ if [ "${#SPECS[@]}" -eq 0 ]; then
   exit 2
 fi
 
+retry_backoff() {
+  local label="$1"
+  shift
+  local _a _delay
+  for _a in 1 2 3 4; do
+    if "$@"; then
+      return 0
+    fi
+    case "$_a" in
+      1) _delay=10 ;;
+      2) _delay=25 ;;
+      3) _delay=60 ;;
+      *) return 1 ;;
+    esac
+    echo "${label} attempt ${_a} failed; retrying in ${_delay}s" >&2
+    sleep "$_delay"
+  done
+  return 1
+}
+
 cosign_retry() {
-  local _a
-  for _a in 1 2 3; do
-    "$@" && return 0
-    echo "cosign attempt ${_a} failed; retrying in 5s..." >&2
-    sleep 5
+  retry_backoff "cosign" "$@"
+}
+
+registry_retry() {
+  retry_backoff "registry" "$@"
+}
+
+gitlab_login_retry() {
+  local _a _delay
+  for _a in 1 2 3 4; do
+    if printf '%s' "${GITLAB_TOKEN}" | crane auth login registry.gitlab.com -u "${GITLAB_USERNAME}" --password-stdin; then
+      return 0
+    fi
+    case "$_a" in
+      1) _delay=10 ;;
+      2) _delay=25 ;;
+      3) _delay=60 ;;
+      *) return 1 ;;
+    esac
+    echo "GitLab registry login attempt ${_a} failed; retrying in ${_delay}s" >&2
+    sleep "$_delay"
   done
   return 1
 }
@@ -73,10 +109,10 @@ mirror_to_registry() {
     fi
 
     echo "==> [${label}] Staging ${src_ref} -> ${dst_repo}:${stage_tag}"
-    crane copy "${src_ref}" "${dst_repo}:${stage_tag}"
+    registry_retry crane copy "${src_ref}" "${dst_repo}:${stage_tag}"
 
     local mirrored_digest
-    mirrored_digest="$(crane digest "${dst_repo}:${stage_tag}")"
+    mirrored_digest="$(registry_retry crane digest "${dst_repo}:${stage_tag}")"
     if [ "${mirrored_digest}" != "${digest}" ]; then
       echo "ERROR: [${label}] digest mismatch for ${dst_repo}: expected ${digest}, got ${mirrored_digest}" >&2
       exit 1
@@ -87,7 +123,7 @@ mirror_to_registry() {
       echo "==> [${label}] Signing ${dst_repo}@${digest} with Cosign OIDC"
       cosign_retry cosign sign --yes "${dst_repo}@${digest}"
       local plat_digests
-      plat_digests="$(crane manifest "${src_ref}" | jq -r '.manifests[]? | select((.platform.os // "") != "" and (.platform.os // "") != "unknown") | .digest' || true)"
+      plat_digests="$(registry_retry crane manifest "${src_ref}" | jq -r '.manifests[]? | select((.platform.os // "") != "" and (.platform.os // "") != "unknown") | .digest' || true)"
       local pd
       for pd in $plat_digests; do
         [ -n "$pd" ] && cosign_retry cosign sign --yes "${dst_repo}@${pd}"
@@ -104,7 +140,7 @@ mirror_to_registry() {
     echo "==> [${label}] Promoting verified tags on ${dst_repo}@${digest}"
     for t in "${tag_arr[@]}"; do
       if [ -n "$t" ] && [ "$t" != "$stage_tag" ]; then
-        crane tag "${dst_repo}@${digest}" "$t"
+        registry_retry crane tag "${dst_repo}@${digest}" "$t"
       fi
     done
   done
@@ -112,7 +148,7 @@ mirror_to_registry() {
 
 if [ -n "${GITLAB_USERNAME:-}" ] && [ -n "${GITLAB_TOKEN:-}" ]; then
   GITLAB_NS="${GITLAB_NAMESPACE:-${SOURCE_OWNER}/containers}"
-  printf '%s' "${GITLAB_TOKEN}" | crane auth login registry.gitlab.com -u "${GITLAB_USERNAME}" --password-stdin
+  gitlab_login_retry
   mirror_to_registry "GitLab" "registry.gitlab.com/${GITLAB_NS}"
 else
   echo "Skipping GitLab mirror (GITLAB_USERNAME/GITLAB_TOKEN not configured)."

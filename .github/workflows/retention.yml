@@ -34,10 +34,10 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: dgcosenza/dgcosenza.github.io/.github/workflows/reusable-retention.yml@e8b50624526b6e2b28661085c07739b530c761fe
+    uses: dgcosenza/dgcosenza.github.io/.github/workflows/reusable-retention.yml@425065a8e5033c8fafadbfed504e446c870172e1
     with:
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true }}
-      policy_ref: e8b50624526b6e2b28661085c07739b530c761fe
+      policy_ref: 425065a8e5033c8fafadbfed504e446c870172e1
       restore_missing_attachments: ${{ github.event_name == 'workflow_dispatch' && inputs.restore_missing_attachments == true }}
       restore_only: ${{ github.event_name == 'workflow_dispatch' && inputs.restore_only == true }}
     secrets:

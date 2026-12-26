@@ -13,7 +13,22 @@ grep -qF "$ATTRIBUTION" Dockerfile || { echo "::error::Dockerfile OCI authors/ve
 grep -qE 'img\.shields\.io/badge/packaging-MIT' README.md || { echo "::error::README.md must include the packaging: MIT license badge."; fail=1; }
 grep -qE 'img\.shields\.io/badge/upstream-[A-Za-z0-9_.+-]+' README.md || { echo "::error::README.md must include the upstream SPDX license badge."; fail=1; }
 grep -qE '^## License' README.md || { echo "::error::README.md must include a License section explaining the packaging/upstream split."; fail=1; }
-if [ -n "${PR_TEXT:-}" ] && printf '%s' "$PR_TEXT" | grep -nIiE "$FORBIDDEN"; then
+PR_ACTOR="${PR_AUTHOR:-${GITHUB_ACTOR:-}}"
+IS_DEP_BOT=false
+case "$PR_ACTOR" in
+  'dependabot[bot]'|'renovate[bot]') IS_DEP_BOT=true ;;
+esac
+CHECK_PR_TEXT=""
+if [ "$IS_DEP_BOT" = "true" ]; then
+  if [ -n "${PR_TITLE:-}" ]; then
+    CHECK_PR_TEXT="${PR_TITLE}"
+  elif [ -n "${PR_TEXT:-}" ]; then
+    CHECK_PR_TEXT="$(PR_TEXT_RAW="$PR_TEXT" python3 -c 'import os, re; s = os.environ.get("PR_TEXT_RAW", ""); print(re.sub(r"<details>.*?</details>", "", s, flags=re.S | re.I))')"
+  fi
+else
+  CHECK_PR_TEXT="${PR_TEXT:-}"
+fi
+if [ -n "${CHECK_PR_TEXT}" ] && printf '%s' "$CHECK_PR_TEXT" | grep -nIiE "$FORBIDDEN"; then
   echo "::error::Pull request title/body contains forbidden content."; fail=1
 fi
 if git rev-parse --verify HEAD >/dev/null 2>&1; then

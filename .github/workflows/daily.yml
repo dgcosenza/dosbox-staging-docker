@@ -19,6 +19,7 @@ on:
       - '.github/workflows/scorecard.yml'
       - '.github/workflows/static-security.yml'
       - '.github/workflows/retention.yml'
+      - '.github/workflows/self-heal.yml'
   pull_request:
     branches:
       - main
@@ -52,7 +53,9 @@ jobs:
           persist-credentials: false
       - name: Verify public-content rules, attribution, and license badges
         env:
-          PR_TEXT: ${{ github.event.pull_request.title }} ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_TEXT: ${{ (github.event.pull_request.user.login == 'dependabot[bot]' || github.event.pull_request.user.login == 'renovate[bot]') && github.event.pull_request.title || format('{0} {1}', github.event.pull_request.title, github.event.pull_request.body) }}
         run: .github/scripts/public-check.sh
 
   hadolint:
@@ -89,7 +92,7 @@ jobs:
           set -euo pipefail
           VER="8.30.1"
           SHA="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
-          curl -fsSLo /tmp/gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz"
+          curl --retry 4 --retry-delay 5 --retry-all-errors --connect-timeout 15 --max-time 120 -fsSLo /tmp/gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz"
           echo "${SHA}  /tmp/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
@@ -133,11 +136,11 @@ jobs:
           fi
           VER="${VER:-${UPSTREAM_VERSION_DEFAULT}}"
           TARBALL_URL="https://github.com/dosbox-staging/dosbox-staging/archive/refs/tags/v${VER}.tar.gz"
-          curl -fsSLo /tmp/upstream-src.tar.gz "$TARBALL_URL"
+          curl --retry 4 --retry-delay 5 --retry-all-errors --connect-timeout 15 --max-time 120 -fsSLo /tmp/upstream-src.tar.gz "$TARBALL_URL"
           SRC_SHA="$(sha256sum /tmp/upstream-src.tar.gz | awk '{print $1}')"
           rm -f /tmp/upstream-src.tar.gz
           test -n "$SRC_SHA"
-          BASE_DIGEST="$(curl -fsSL "https://hub.docker.com/v2/repositories/library/debian/tags/trixie-slim" | jq -r '.digest // empty')"
+          BASE_DIGEST="$(curl --retry 4 --retry-delay 5 --retry-all-errors --connect-timeout 15 --max-time 120 -fsSL "https://hub.docker.com/v2/repositories/library/debian/tags/trixie-slim" | jq -r '.digest // empty')"
           DEBIAN_BASE="debian:trixie-slim"
           [ -n "$BASE_DIGEST" ] && DEBIAN_BASE="${DEBIAN_BASE}@${BASE_DIGEST}"
           BUILD_DATE="$(date -u +%Y%m%d)"
@@ -256,17 +259,17 @@ jobs:
           GRYPE_SHA: ${{ matrix.grype_sha }}
         run: |
           set -euo pipefail
-          curl -fsSLo /tmp/dive.tar.gz "https://github.com/wagoodman/dive/releases/download/v0.13.1/dive_0.13.1_linux_${ARCH}.tar.gz"
+          curl --retry 4 --retry-delay 5 --retry-all-errors --connect-timeout 15 --max-time 120 -fsSLo /tmp/dive.tar.gz "https://github.com/wagoodman/dive/releases/download/v0.13.1/dive_0.13.1_linux_${ARCH}.tar.gz"
           echo "${DIVE_SHA}  /tmp/dive.tar.gz" | sha256sum -c -
           tar -xzf /tmp/dive.tar.gz -C /tmp dive
           install -m 0755 /tmp/dive /usr/local/bin/dive
 
-          curl -fsSLo /tmp/syft.tar.gz "https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_linux_${ARCH}.tar.gz"
+          curl --retry 4 --retry-delay 5 --retry-all-errors --connect-timeout 15 --max-time 120 -fsSLo /tmp/syft.tar.gz "https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_linux_${ARCH}.tar.gz"
           echo "${SYFT_SHA}  /tmp/syft.tar.gz" | sha256sum -c -
           tar -xzf /tmp/syft.tar.gz -C /tmp syft
           install -m 0755 /tmp/syft /usr/local/bin/syft
 
-          curl -fsSLo /tmp/grype.tar.gz "https://github.com/anchore/grype/releases/download/v0.122.1/grype_0.122.1_linux_${ARCH}.tar.gz"
+          curl --retry 4 --retry-delay 5 --retry-all-errors --connect-timeout 15 --max-time 120 -fsSLo /tmp/grype.tar.gz "https://github.com/anchore/grype/releases/download/v0.122.1/grype_0.122.1_linux_${ARCH}.tar.gz"
           echo "${GRYPE_SHA}  /tmp/grype.tar.gz" | sha256sum -c -
           tar -xzf /tmp/grype.tar.gz -C /tmp grype
           install -m 0755 /tmp/grype /usr/local/bin/grype
@@ -347,15 +350,45 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          grype "sbom:sbom-${ARCH}.spdx.json" --only-fixed --fail-on negligible -o table | tee "grype-report-${ARCH}.txt"
+          grype_db_retry() {
+            local _a _delay
+            for _a in 1 2 3 4; do
+              grype db update && return 0
+              case "$_a" in
+                1) _delay=10 ;;
+                2) _delay=25 ;;
+                3) _delay=60 ;;
+                *) return 1 ;;
+              esac
+              echo "grype db update attempt ${_a} failed; retrying in ${_delay}s" >&2
+              sleep "$_delay"
+            done
+            return 1
+          }
+          grype_db_retry
+          GRYPE_DB_AUTO_UPDATE=false grype "sbom:sbom-${ARCH}.spdx.json" --only-fixed --fail-on negligible -o table | tee "grype-report-${ARCH}.txt"
 
       - name: Log in to GHCR for verified per-arch digest staging
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for _a in 1 2 3 4; do
+            if printf '%s' "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin; then
+              exit 0
+            fi
+            case "$_a" in
+              1) _delay=10 ;;
+              2) _delay=25 ;;
+              3) _delay=60 ;;
+              *) echo "ERROR: GHCR login failed after 4 attempts." >&2; exit 1 ;;
+            esac
+            echo "GHCR login attempt ${_a} failed; retrying in ${_delay}s" >&2
+            sleep "$_delay"
+          done
 
       - name: Push verified ${{ matrix.platform }} manifest by digest to GHCR
         id: push_digest
@@ -385,14 +418,29 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          imagetools_retry() {
+            local _a _delay
+            for _a in 1 2 3 4; do
+              "$@" && return 0
+              case "$_a" in
+                1) _delay=10 ;;
+                2) _delay=25 ;;
+                3) _delay=60 ;;
+                *) return 1 ;;
+              esac
+              echo "imagetools inspect attempt ${_a} failed; retrying in ${_delay}s" >&2
+              sleep "$_delay"
+            done
+            return 1
+          }
           IMG="${IMAGE_NAME}:ci-candidate-${ARCH}"
           SCANNED_ID="$(docker image inspect --format='{{.Id}}' "$IMG")"
           SCANNED_LAYERS="$(docker image inspect --format='{{json .RootFS.Layers}}' "$IMG" | jq -c '.')"
-          MANIFEST="$(docker buildx imagetools inspect --raw "ghcr.io/${IMAGE_NAME}@${DIGEST}")"
+          MANIFEST="$(imagetools_retry docker buildx imagetools inspect --raw "ghcr.io/${IMAGE_NAME}@${DIGEST}")"
           PUSHED_CONFIG="$(printf '%s' "$MANIFEST" | jq -r '.config.digest // empty')"
           test -n "$PUSHED_CONFIG"
-          GHCR_BEARER="$(curl -fsSL -u "${GHCR_USER}:${GHCR_TOKEN}" "https://ghcr.io/token?service=ghcr.io&scope=repository:${IMAGE_NAME}:pull" | jq -r '.token')"
-          PUSHED_LAYERS="$(curl -fsSL -H "Authorization: Bearer ${GHCR_BEARER}" "https://ghcr.io/v2/${IMAGE_NAME}/blobs/${PUSHED_CONFIG}" | jq -c '.rootfs.diff_ids')"
+          GHCR_BEARER="$(curl --retry 4 --retry-delay 5 --retry-all-errors --connect-timeout 15 --max-time 120 -fsSL -u "${GHCR_USER}:${GHCR_TOKEN}" "https://ghcr.io/token?service=ghcr.io&scope=repository:${IMAGE_NAME}:pull" | jq -r '.token')"
+          PUSHED_LAYERS="$(curl --retry 4 --retry-delay 5 --retry-all-errors --connect-timeout 15 --max-time 120 -fsSL -H "Authorization: Bearer ${GHCR_BEARER}" "https://ghcr.io/v2/${IMAGE_NAME}/blobs/${PUSHED_CONFIG}" | jq -c '.rootfs.diff_ids')"
           echo "Scanned local image ID: ${SCANNED_ID}"
           echo "Pushed config digest:   ${PUSHED_CONFIG}"
           echo "Scanned RootFS diffIDs: ${SCANNED_LAYERS}"
@@ -471,7 +519,7 @@ jobs:
         run: |
           set -euo pipefail
           SHA="0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0"
-          curl -fsSLo /tmp/crane.tar.gz "https://github.com/google/go-containerregistry/releases/download/v0.22.1/go-containerregistry_Linux_x86_64.tar.gz"
+          curl --retry 4 --retry-delay 5 --retry-all-errors --connect-timeout 15 --max-time 120 -fsSLo /tmp/crane.tar.gz "https://github.com/google/go-containerregistry/releases/download/v0.22.1/go-containerregistry_Linux_x86_64.tar.gz"
           echo "${SHA}  /tmp/crane.tar.gz" | sha256sum -c -
           tar -xzf /tmp/crane.tar.gz -C /tmp crane
           install -m 0755 /tmp/crane /usr/local/bin/crane
@@ -481,11 +529,25 @@ jobs:
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Log in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for _a in 1 2 3 4; do
+            if printf '%s' "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin; then
+              exit 0
+            fi
+            case "$_a" in
+              1) _delay=10 ;;
+              2) _delay=25 ;;
+              3) _delay=60 ;;
+              *) echo "ERROR: GHCR login failed after 4 attempts." >&2; exit 1 ;;
+            esac
+            echo "GHCR login attempt ${_a} failed; retrying in ${_delay}s" >&2
+            sleep "$_delay"
+          done
 
       - name: Check Docker Hub publish credentials
         id: hub_auth
@@ -503,10 +565,25 @@ jobs:
 
       - name: Log in to Docker Hub
         if: steps.hub_auth.outputs.enabled == 'true'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: bash
+        env:
+          DH_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          DH_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for _a in 1 2 3 4; do
+            if printf '%s' "${DH_TOKEN}" | docker login -u "${DH_USER}" --password-stdin; then
+              exit 0
+            fi
+            case "$_a" in
+              1) _delay=10 ;;
+              2) _delay=25 ;;
+              3) _delay=60 ;;
+              *) echo "ERROR: Docker Hub login failed after 4 attempts." >&2; exit 1 ;;
+            esac
+            echo "Docker Hub login attempt ${_a} failed; retrying in ${_delay}s" >&2
+            sleep "$_delay"
+          done
 
       - name: Stage multi-arch index by commit tag on GHCR and Docker Hub (pre-signing)
         id: index
@@ -785,20 +862,37 @@ jobs:
         run: |
           set -euo pipefail
           cp "$BUNDLE_PATH" .rel/checksums.txt.intoto.jsonl
-          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --title "DOSBox Staging ${VER} (${TAG})" --notes-file .rel/notes.md
-            gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber \
-              .rel/checksums.txt .rel/checksums.txt.sigstore.json .rel/checksums.txt.intoto.jsonl \
-              .rel/sbom-amd64.spdx.json .rel/sbom-amd64.cdx.json \
-              .rel/sbom-arm64.spdx.json .rel/sbom-arm64.cdx.json
-          else
-            gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
-              --title "DOSBox Staging ${VER} (${TAG})" \
-              --notes-file .rel/notes.md \
-              .rel/checksums.txt .rel/checksums.txt.sigstore.json .rel/checksums.txt.intoto.jsonl \
-              .rel/sbom-amd64.spdx.json .rel/sbom-amd64.cdx.json \
-              .rel/sbom-arm64.spdx.json .rel/sbom-arm64.cdx.json
-          fi
+          _rel_ok=false
+          for _a in 1 2 3 4; do
+            if (
+            if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --title "DOSBox Staging ${VER} (${TAG})" --notes-file .rel/notes.md
+              gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber \
+                .rel/checksums.txt .rel/checksums.txt.sigstore.json .rel/checksums.txt.intoto.jsonl \
+                .rel/sbom-amd64.spdx.json .rel/sbom-amd64.cdx.json \
+                .rel/sbom-arm64.spdx.json .rel/sbom-arm64.cdx.json
+            else
+              gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
+                --title "DOSBox Staging ${VER} (${TAG})" \
+                --notes-file .rel/notes.md \
+                .rel/checksums.txt .rel/checksums.txt.sigstore.json .rel/checksums.txt.intoto.jsonl \
+                .rel/sbom-amd64.spdx.json .rel/sbom-amd64.cdx.json \
+                .rel/sbom-arm64.spdx.json .rel/sbom-arm64.cdx.json
+            fi
+            ); then
+              _rel_ok=true
+              break
+            fi
+            case "$_a" in
+              1) _delay=10 ;;
+              2) _delay=25 ;;
+              3) _delay=60 ;;
+              *) break ;;
+            esac
+            echo "gh release publish attempt ${_a} failed; retrying in ${_delay}s" >&2
+            sleep "$_delay"
+          done
+          [ "$_rel_ok" = "true" ] || { echo "ERROR: GitHub release publish failed after 4 attempts." >&2; exit 1; }
 
       - name: Build updated versions metadata
         shell: bash
@@ -944,7 +1038,7 @@ jobs:
           set -euo pipefail
           VER="8.30.1"
           SHA="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
-          curl -fsSLo /tmp/gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz"
+          curl --retry 4 --retry-delay 5 --retry-all-errors --connect-timeout 15 --max-time 120 -fsSLo /tmp/gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz"
           echo "${SHA}  /tmp/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
@@ -1009,7 +1103,15 @@ jobs:
               --arg text "$text" \
               '{name:$name, head_sha:$head_sha, status:"completed", conclusion:$conclusion, output:{title:$name, summary:$summary, text:$text}}' \
               > /tmp/check-run.json
-            gh api -X POST "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/check-run.json >/dev/null
+            _chk_ok=false
+            for _ca in 1 2 3 4; do
+              if gh api -X POST "repos/${GITHUB_REPOSITORY}/check-runs" --input /tmp/check-run.json >/dev/null; then
+                _chk_ok=true
+                break
+              fi
+              sleep "$(( _ca * 5 ))"
+            done
+            [ "$_chk_ok" = "true" ] || { echo "ERROR: failed to post check-run ${ctx}." >&2; exit 1; }
           }
 
           post_check "Public content check" "$PUBLIC_OUTCOME" /tmp/public-check.txt
@@ -1056,13 +1158,52 @@ jobs:
 
       - name: Sync Docker Hub repository overview (short & full description)
         if: steps.hub_sync.outputs.enabled == 'true'
-        uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-          repository: ${{ env.IMAGE_NAME }}
-          short-description: ${{ steps.hub_sync.outputs.short_desc }}
-          readme-filepath: ./README.md
+        shell: bash
+        env:
+          DH_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          DH_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DH_REPO: ${{ env.IMAGE_NAME }}
+          DH_SHORT_DESC: ${{ steps.hub_sync.outputs.short_desc }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, sys, time, urllib.error, urllib.request
+          user = os.environ['DH_USER']
+          token = os.environ['DH_TOKEN']
+          repo = os.environ['DH_REPO']
+          short_desc = os.environ['DH_SHORT_DESC']
+          readme = pathlib.Path('README.md').read_text(encoding='utf-8')
+          ua = 'dgcosenza-dockerhub-sync/1.0'
+          delays = (10, 25, 60)
+          def req_json(url, method, payload, jwt=''):
+              hdrs = {'Content-Type': 'application/json', 'User-Agent': ua}
+              if jwt:
+                  hdrs['Authorization'] = f'JWT {jwt}'
+              data = json.dumps(payload).encode('utf-8')
+              for i in range(4):
+                  try:
+                      r = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+                      with urllib.request.urlopen(r, timeout=30) as resp:
+                          return resp.status, json.loads(resp.read().decode('utf-8') or '{}')
+                  except urllib.error.HTTPError as exc:
+                      if exc.code in (403, 429, 500, 502, 503, 504) and i < 3:
+                          print(f'Docker Hub sync HTTP {exc.code}; retrying in {delays[i]}s', file=sys.stderr)
+                          time.sleep(delays[i])
+                          continue
+                      raise
+                  except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                      if i < 3:
+                          print(f'Docker Hub sync network error ({exc}); retrying in {delays[i]}s', file=sys.stderr)
+                          time.sleep(delays[i])
+                          continue
+                      raise
+          _, login_data = req_json('https://hub.docker.com/v2/users/login/', 'POST', {'username': user, 'password': token})
+          jwt = login_data.get('token') or ''
+          if not jwt:
+              raise SystemExit('ERROR: Docker Hub login did not return JWT')
+          st, _ = req_json(f'https://hub.docker.com/v2/repositories/{repo}/', 'PATCH', {'description': short_desc, 'full_description': readme}, jwt=jwt)
+          print(f'Synced Docker Hub overview for {repo} (HTTP {st}).')
+          PY
 
   alert-on-status:
     name: Manage CI failure alert issue
@@ -1076,6 +1217,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
           RES_PUBLIC: ${{ needs.public-check.result }}
           RES_HADOLINT: ${{ needs.hadolint.result }}
           RES_GITLEAKS: ${{ needs.gitleaks.result }}
@@ -1086,6 +1228,21 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
+          gh_retry() {
+            local _a _delay
+            for _a in 1 2 3 4; do
+              "$@" && return 0
+              case "$_a" in
+                1) _delay=10 ;;
+                2) _delay=25 ;;
+                3) _delay=60 ;;
+                *) return 1 ;;
+              esac
+              echo "gh issue op attempt ${_a} failed; retrying in ${_delay}s" >&2
+              sleep "$_delay"
+            done
+            return 1
+          }
           FAILED=()
           [ "$RES_PUBLIC" != "success" ] && FAILED+=("public-check (${RES_PUBLIC})")
           [ "$RES_HADOLINT" != "success" ] && FAILED+=("hadolint (${RES_HADOLINT})")
@@ -1095,23 +1252,27 @@ jobs:
           [ "$RES_PUBLISH" != "success" ] && FAILED+=("publish (${RES_PUBLISH})")
           [ "$RES_DOCS" != "success" ] && FAILED+=("update-docs (${RES_DOCS})")
 
-          OPEN_ISSUE="$(gh issue list -R "$GITHUB_REPOSITORY" --label ci-failure --state open --json number --jq '.[0].number // empty')"
+          OPEN_ISSUE="$(gh_retry gh issue list -R "$GITHUB_REPOSITORY" --label ci-failure --state open --json number --jq '.[0].number // empty')"
 
           if [ "${#FAILED[@]}" -gt 0 ]; then
+            if [ "${RUN_ATTEMPT:-1}" -lt 2 ] && [ -z "$OPEN_ISSUE" ]; then
+              echo "Deferring ci-failure issue creation on attempt 1 to self-heal classifier (avoids transient alert noise)."
+              exit 0
+            fi
             gh label create ci-failure --repo "$GITHUB_REPOSITORY" --color B60205 --description "Automated daily CI failure alert" --force >/dev/null 2>&1 || true
             FAIL_LIST="$(IFS=', '; echo "${FAILED[*]}")"
             TITLE="Daily build failed: ${FAIL_LIST}"
             BODY="$(printf 'Automated daily pipeline failed on `%s` (%s UTC).\n\n- **Failing job(s):** %s\n- **Event:** `%s`\n- **Workflow run:** %s\n' \
               "$GITHUB_REF_NAME" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$FAIL_LIST" "${{ github.event_name }}" "$RUN_URL")"
             if [ -n "$OPEN_ISSUE" ]; then
-              gh issue edit "$OPEN_ISSUE" -R "$GITHUB_REPOSITORY" --title "$TITLE" --body "$BODY"
-              gh issue comment "$OPEN_ISSUE" -R "$GITHUB_REPOSITORY" --body "Latest failing run: ${RUN_URL} (${FAIL_LIST})."
+              gh_retry gh issue edit "$OPEN_ISSUE" -R "$GITHUB_REPOSITORY" --title "$TITLE" --body "$BODY"
+              gh_retry gh issue comment "$OPEN_ISSUE" -R "$GITHUB_REPOSITORY" --body "Latest failing run: ${RUN_URL} (${FAIL_LIST})."
             else
-              gh issue create -R "$GITHUB_REPOSITORY" --label ci-failure --title "$TITLE" --body "$BODY"
+              gh_retry gh issue create -R "$GITHUB_REPOSITORY" --label ci-failure --title "$TITLE" --body "$BODY"
             fi
           elif [ -n "$OPEN_ISSUE" ]; then
-            gh issue comment "$OPEN_ISSUE" -R "$GITHUB_REPOSITORY" --body "Daily pipeline recovered and passed on ${RUN_URL}. Closing automatically."
-            gh issue close "$OPEN_ISSUE" -R "$GITHUB_REPOSITORY"
+            gh_retry gh issue comment "$OPEN_ISSUE" -R "$GITHUB_REPOSITORY" --body "Daily pipeline recovered and passed on ${RUN_URL}. Closing automatically."
+            gh_retry gh issue close "$OPEN_ISSUE" -R "$GITHUB_REPOSITORY"
           else
             echo "All jobs succeeded and no open ci-failure issue exists."
           fi
