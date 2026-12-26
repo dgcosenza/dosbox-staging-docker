@@ -1168,13 +1168,98 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import json, os, pathlib, sys, time, urllib.error, urllib.request
+          FULL_MAX_BYTES = 25000
+          FULL_MAX_CHARS = 25000
+          SHORT_MAX_CHARS = 100
+          SHORT_MAX_BYTES = 100
+          RETRYABLE_HTTP = {403, 429, 500, 502, 503, 504}
           user = os.environ['DH_USER']
           token = os.environ['DH_TOKEN']
           repo = os.environ['DH_REPO']
-          short_desc = os.environ['DH_SHORT_DESC']
-          readme = pathlib.Path('README.md').read_text(encoding='utf-8')
-          ua = 'dgcosenza-dockerhub-sync/1.0'
+          short_desc = os.environ['DH_SHORT_DESC'].replace('\r', '').replace('\n', '').strip()
+          gh_repo = os.environ.get('GITHUB_REPOSITORY') or f'{repo}-docker'
+          source_url = f'https://github.com/{gh_repo}#readme'
+          ua = 'dgcosenza-dockerhub-sync/1.1'
           delays = (10, 25, 60)
+
+          def utf8_len(text):
+              return len(text.encode('utf-8'))
+
+          def fits_full(text):
+              return utf8_len(text) <= FULL_MAX_BYTES and len(text) <= FULL_MAX_CHARS
+
+          def truncate_utf8_bytes(text, max_bytes):
+              encoded = text.encode('utf-8')
+              if len(encoded) <= max_bytes:
+                  return text
+              cut = encoded[:max_bytes]
+              while cut:
+                  try:
+                      return cut.decode('utf-8')
+                  except UnicodeDecodeError:
+                      cut = cut[:-1]
+              return ''
+
+          def unclosed_fence(text):
+              return text.count('```') % 2 == 1
+
+          def drop_incomplete_markup_line(text):
+              lines = text.splitlines()
+              if not lines:
+                  return text
+              last = lines[-1]
+              if last.count('[') > last.count(']') or last.count('(') > last.count(')'):
+                  lines = lines[:-1]
+              return '\n'.join(lines)
+
+          def truncate_markdown(text, max_bytes, max_chars):
+              if utf8_len(text) <= max_bytes and len(text) <= max_chars:
+                  return text
+              candidate = text[:max_chars] if len(text) > max_chars else text
+              candidate = truncate_utf8_bytes(candidate, max_bytes)
+              newline = candidate.rfind('\n')
+              if newline >= 0:
+                  candidate = candidate[:newline]
+              candidate = drop_incomplete_markup_line(candidate).rstrip()
+              if unclosed_fence(candidate):
+                  closer = '\n```'
+                  budget_bytes = max(0, max_bytes - utf8_len(closer))
+                  budget_chars = max(0, max_chars - len(closer))
+                  if utf8_len(candidate) > budget_bytes or len(candidate) > budget_chars:
+                      candidate = truncate_markdown(candidate, budget_bytes, budget_chars)
+                  if unclosed_fence(candidate):
+                      candidate = candidate.rstrip() + closer
+              if utf8_len(candidate) > max_bytes or len(candidate) > max_chars:
+                  return truncate_markdown(candidate, max_bytes, max_chars)
+              return candidate
+
+          def prepare_full_description(readme_text):
+              if fits_full(readme_text):
+                  return readme_text, False
+              footer = (
+                  '\n\n---\n\n'
+                  "This overview was truncated to Docker Hub's 25,000-byte limit. "
+                  f'Full documentation: {source_url}\n'
+              )
+              if not fits_full(footer):
+                  raise SystemExit('ERROR: truncation footer exceeds Docker Hub full_description limits.')
+              body = truncate_markdown(
+                  readme_text,
+                  FULL_MAX_BYTES - utf8_len(footer),
+                  FULL_MAX_CHARS - len(footer),
+              )
+              prepared = body.rstrip() + footer
+              if not fits_full(prepared):
+                  raise SystemExit('ERROR: truncated Docker Hub overview still exceeds Hub limits.')
+              return prepared, True
+
+          def read_http_error_body(exc):
+              try:
+                  raw = exc.read()
+              except Exception:
+                  return ''
+              return raw.decode('utf-8', errors='replace').strip() if raw else ''
+
           def req_json(url, method, payload, jwt=''):
               hdrs = {'Content-Type': 'application/json', 'User-Agent': ua}
               if jwt:
@@ -1186,22 +1271,56 @@ jobs:
                       with urllib.request.urlopen(r, timeout=30) as resp:
                           return resp.status, json.loads(resp.read().decode('utf-8') or '{}')
                   except urllib.error.HTTPError as exc:
-                      if exc.code in (403, 429, 500, 502, 503, 504) and i < 3:
+                      error_body = read_http_error_body(exc)
+                      if exc.code in RETRYABLE_HTTP and i < 3:
                           print(f'Docker Hub sync HTTP {exc.code}; retrying in {delays[i]}s', file=sys.stderr)
+                          if error_body:
+                              print(error_body, file=sys.stderr)
                           time.sleep(delays[i])
                           continue
-                      raise
-                  except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                      detail = f'HTTP Error {exc.code}: {exc.reason}'
+                      if error_body:
+                          detail = f'{detail}; body={error_body}'
+                      raise RuntimeError(detail) from exc
+                  except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
                       if i < 3:
                           print(f'Docker Hub sync network error ({exc}); retrying in {delays[i]}s', file=sys.stderr)
                           time.sleep(delays[i])
                           continue
                       raise
+
+          if not short_desc:
+              raise SystemExit('ERROR: Docker Hub short description is empty.')
+          if len(short_desc) > SHORT_MAX_CHARS or utf8_len(short_desc) > SHORT_MAX_BYTES:
+              raise SystemExit(
+                  'ERROR: Docker Hub short description exceeds 100 characters or 100 UTF-8 bytes '
+                  f'({len(short_desc)} chars, {utf8_len(short_desc)} bytes).'
+              )
+          readme = pathlib.Path('README.md').read_text(encoding='utf-8')
+          full_desc, truncated = prepare_full_description(readme)
+          print(
+              'Docker Hub overview inputs: '
+              f'short={len(short_desc)} chars/{utf8_len(short_desc)} bytes; '
+              f'readme={len(readme)} chars/{utf8_len(readme)} bytes; '
+              f'payload={len(full_desc)} chars/{utf8_len(full_desc)} bytes; '
+              f'truncated={str(truncated).lower()}'
+          )
+          if truncated:
+              print(
+                  'WARNING: README.md exceeds Docker Hub full_description limits; '
+                  'syncing a markdown-safe truncated overview.',
+                  file=sys.stderr,
+              )
           _, login_data = req_json('https://hub.docker.com/v2/users/login/', 'POST', {'username': user, 'password': token})
           jwt = login_data.get('token') or ''
           if not jwt:
               raise SystemExit('ERROR: Docker Hub login did not return JWT')
-          st, _ = req_json(f'https://hub.docker.com/v2/repositories/{repo}/', 'PATCH', {'description': short_desc, 'full_description': readme}, jwt=jwt)
+          st, _ = req_json(
+              f'https://hub.docker.com/v2/repositories/{repo}/',
+              'PATCH',
+              {'description': short_desc, 'full_description': full_desc},
+              jwt=jwt,
+          )
           print(f'Synced Docker Hub overview for {repo} (HTTP {st}).')
           PY
 

@@ -20,4 +20,4 @@ jobs:
     name: Static Security
     permissions:
       contents: read
-    uses: dgcosenza/dgcosenza.github.io/.github/workflows/reusable-static-security.yml@425065a8e5033c8fafadbfed504e446c870172e1
+    uses: dgcosenza/dgcosenza.github.io/.github/workflows/reusable-static-security.yml@0be0b9bef83ce52eef0da91d1685ef46c9b6ed3f

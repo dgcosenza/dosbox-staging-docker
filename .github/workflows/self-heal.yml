@@ -30,8 +30,8 @@ jobs:
       contents: read
       actions: write
       issues: write
-    uses: dgcosenza/dgcosenza.github.io/.github/workflows/reusable-self-heal.yml@425065a8e5033c8fafadbfed504e446c870172e1
+    uses: dgcosenza/dgcosenza.github.io/.github/workflows/reusable-self-heal.yml@0be0b9bef83ce52eef0da91d1685ef46c9b6ed3f
     with:
       run_id: ${{ github.event_name == 'workflow_dispatch' && inputs.run_id || '' }}
-      policy_ref: 425065a8e5033c8fafadbfed504e446c870172e1
+      policy_ref: 0be0b9bef83ce52eef0da91d1685ef46c9b6ed3f
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true }}
